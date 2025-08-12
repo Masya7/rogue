@@ -1,7 +1,7 @@
 (function(){
   "use strict";
 
-  // Utility helpers
+  // Вспомогательные функции
   function randomIntInclusive(min, max) {
     return Math.floor(Math.random() * (max - min + 1)) + min;
   }
@@ -19,12 +19,12 @@
 
   class Game {
     constructor() {
-      // Map geometry
+      // Параметры карты
       this.mapWidth = 40;
       this.mapHeight = 24;
       this.tileSize = 25; // px
 
-      // Gameplay configuration
+      // Настройки игрового процесса
       this.roomsMin = 5;
       this.roomsMax = 10;
       this.roomSizeMin = 3;
@@ -37,34 +37,34 @@
       this.enemiesCount = 10;
 
       this.playerBaseMaxHp = 20;
-      this.playerBaseDamage = 3; // increases with swords
+      this.playerBaseDamage = 3; // усиливается мечами
       this.swordBonus = 2;
       this.potionHeal = 8;
 
-      // State containers
-      this.grid = []; // 'W' = wall, 'F' = floor
+      // Хранилища состояния
+      this.grid = []; // 'W' = стена, 'F' = пол
       this.rooms = [];
 
-      this.player = null; // {x,y,hp,maxHp,damage}
-      this.enemies = []; // [{id,x,y,hp,maxHp}]
-      this.enemiesByPos = new Map(); // key:x,y -> enemy
+      this.player = null; // {x,y,hp,maxHp,damage} — герой
+      this.enemies = []; // [{id,x,y,hp,maxHp}] — противники
+      this.enemiesByPos = new Map(); // ключ "x,y" → объект врага
 
-      this.potions = new Set(); // key:x,y
-      this.swords = new Set(); // key:x,y
+      this.potions = new Set(); // ключ "x,y"
+      this.swords = new Set(); // ключ "x,y"
 
-      // DOM
+      // Работа с DOM
       this.fieldElement = document.querySelector('.field');
       if (!this.fieldElement) {
         throw new Error('Element .field not found');
       }
 
-      // Input
+      // Обработка ввода
       this.isGameOver = false;
       this.boundOnKeyDown = this.onKeyDown.bind(this);
     }
 
     init() {
-      // Prepare field size
+      // Устанавливаем размеры игрового поля
       this.fieldElement.style.width = (this.mapWidth * this.tileSize) + 'px';
       this.fieldElement.style.height = (this.mapHeight * this.tileSize) + 'px';
 
@@ -75,15 +75,15 @@
       window.addEventListener('keydown', this.boundOnKeyDown);
     }
 
-    // Map generation -------------------------------------------------------
+    // Генерация карты -------------------------------------------------------
     generateMap() {
-      // Fill with walls
+      // Заполняем стенами
       this.grid = new Array(this.mapHeight);
       for (let y = 0; y < this.mapHeight; y++) {
         this.grid[y] = new Array(this.mapWidth).fill('W');
       }
 
-      // Place random rooms
+      // Размещаем случайные комнаты
       const roomsToCreate = randomIntInclusive(this.roomsMin, this.roomsMax);
       this.rooms = [];
       for (let i = 0; i < roomsToCreate; i++) {
@@ -96,7 +96,7 @@
         this.rooms.push({ x, y, width, height, cx: Math.floor(x + width / 2), cy: Math.floor(y + height / 2) });
       }
 
-      // Ensure connectivity by connecting room centers sequentially
+      // Соединяем комнаты последовательно для общей связности
       for (let i = 1; i < this.rooms.length; i++) {
         const prev = this.rooms[i - 1];
         const curr = this.rooms[i];
@@ -109,7 +109,7 @@
         }
       }
 
-      // Extra long corridors across the map for additional connectivity
+      // Дополнительные длинные вертикальные/горизонтальные коридоры для связности
       for (let v = 0; v < this.extraVerticalCorridors; v++) {
         const x = randomIntInclusive(1, this.mapWidth - 2);
         this.carveCorridor(x, 1, x, this.mapHeight - 2);
@@ -119,8 +119,7 @@
         this.carveCorridor(1, y, this.mapWidth - 2, y);
       }
 
-      // As a safety check, make sure all floor cells are reachable by
-      // connecting any isolated floor areas to the largest area
+      // Страховка: проверяем связность и соединяем изолированные области с крупнейшей
       this.ensureConnectivity();
     }
 
@@ -146,7 +145,7 @@
     }
 
     ensureConnectivity() {
-      // BFS grouping of floor cells
+      // Группировка клеток пола с помощью обхода в ширину (BFS)
       const visited = new Array(this.mapHeight);
       for (let y = 0; y < this.mapHeight; y++) visited[y] = new Array(this.mapWidth).fill(false);
 
@@ -156,7 +155,7 @@
           if (this.grid[y][x] === 'F') floors.push({ x, y });
         }
       }
-      if (floors.length === 0) return; // nothing carved (unlikely)
+      if (floors.length === 0) return; // на всякий случай
 
       const start = floors[0];
       const queue = [start];
@@ -179,11 +178,11 @@
         }
       }
 
-      // Connect unreachable floor cells by digging straight corridors
+      // Для недостижимых областей прокладываем прямой коридор до ближайшей достижимой
       for (const cell of floors) {
         const k = keyFor(cell.x, cell.y);
         if (!reachable.has(k)) {
-          // dig a corridor from this cell to the nearest reachable cell (Manhattan)
+          // копаем коридор к ближайшей (по манхэттенскому расстоянию) достижимой клетке
           let nearest = null;
           let bestDist = Infinity;
           for (const r of reachable) {
@@ -198,16 +197,15 @@
             this.carveCorridor(cell.x, cell.y, nearest.x, cell.y);
             this.carveCorridor(nearest.x, cell.y, nearest.x, nearest.y);
 
-            // mark newly carved cells as reachable to reduce further work
-            // (not strictly necessary to re-run BFS for every cell)
+            // помечаем новые клетки как достижимые (полный пересчёт не обязателен)
           }
         }
       }
     }
 
-    // Object/Entity placement ----------------------------------------------
+    // Размещение объектов и сущностей --------------------------------------
     placeObjects() {
-      // Player
+      // Герой
       const playerPos = this.getRandomFreeCell();
       this.player = {
         x: playerPos.x,
@@ -217,7 +215,7 @@
         damage: this.playerBaseDamage
       };
 
-      // Enemies
+      // Противники
       this.enemies = [];
       this.enemiesByPos.clear();
       for (let i = 0; i < this.enemiesCount; i++) {
@@ -234,14 +232,14 @@
         this.enemiesByPos.set(keyFor(enemy.x, enemy.y), enemy);
       }
 
-      // Potions
+      // Зелья
       this.potions.clear();
       for (let i = 0; i < this.potionsCount; i++) {
         const pos = this.getRandomFreeCell();
         this.potions.add(keyFor(pos.x, pos.y));
       }
 
-      // Swords
+      // Мечи
       this.swords.clear();
       for (let i = 0; i < this.swordsCount; i++) {
         const pos = this.getRandomFreeCell();
@@ -250,7 +248,7 @@
     }
 
     getRandomFreeCell() {
-      // Any floor cell that is not occupied by player, enemies, or items
+      // Любая клетка пола, не занятая героем, врагом или предметом
       const isFree = (x, y) => {
         if (!this.isInBounds(x, y)) return false;
         if (this.grid[y][x] !== 'F') return false;
@@ -266,7 +264,7 @@
         const y = randomIntInclusive(1, this.mapHeight - 2);
         if (isFree(x, y)) return { x, y };
       }
-      // Fallback: scan sequentially
+      // Резервный путь: последовательный просмотр
       for (let y = 1; y < this.mapHeight - 1; y++) {
         for (let x = 1; x < this.mapWidth - 1; x++) {
           if (isFree(x, y)) return { x, y };
@@ -286,7 +284,7 @@
       return true;
     }
 
-    // Input handling --------------------------------------------------------
+    // Обработка ввода -------------------------------------------------------
     onKeyDown(e) {
       if (this.isGameOver) return;
       const code = e.code || e.key;
@@ -329,7 +327,7 @@
       this.player.x = nx;
       this.player.y = ny;
 
-      // Pick up items if any
+      // Подбираем предметы, если они есть
       const k = keyFor(nx, ny);
       if (this.potions.has(k)) {
         this.potions.delete(k);
@@ -343,7 +341,7 @@
     }
 
     playerAttack() {
-      // Attack all adjacent enemies
+      // Атакуем всех врагов на соседних клетках
       const positions = [
         { x: this.player.x + 1, y: this.player.y },
         { x: this.player.x - 1, y: this.player.y },
@@ -362,14 +360,14 @@
     }
 
     enemiesTurn() {
-      for (const enemy of [...this.enemies]) { // Copy to avoid issues while removing
-        // If adjacent to player, attack instead of moving
+      for (const enemy of [...this.enemies]) { // Создаём копию массива, чтобы безопасно удалять врагов при смерти
+        // Если враг рядом с героем — атакует вместо движения
         if (this.isAdjacent(enemy.x, enemy.y, this.player.x, this.player.y)) {
           this.player.hp -= enemy.damage;
           continue;
         }
 
-        // Random movement: attempt up to 4 random directions
+        // Случайное движение: пытаемся пройти в одной из 4 случайных сторон
         const dirs = ['up', 'down', 'left', 'right'];
         for (let i = dirs.length - 1; i > 0; i--) {
           const j = Math.floor(Math.random() * (i + 1));
@@ -384,9 +382,9 @@
           if (!this.isInBounds(nx, ny)) continue;
           if (this.grid[ny][nx] !== 'F') continue;
           if (this.enemiesByPos.has(keyFor(nx, ny))) continue;
-          if (this.player.x === nx && this.player.y === ny) continue; // do not move onto player cell
+          if (this.player.x === nx && this.player.y === ny) continue; // не заходим на клетку героя
 
-          // Move enemy
+          // Перемещаем врага
           this.enemiesByPos.delete(keyFor(enemy.x, enemy.y));
           enemy.x = nx;
           enemy.y = ny;
@@ -421,12 +419,12 @@
       }
     }
 
-    // Rendering -------------------------------------------------------------
+    // Отрисовка -------------------------------------------------------------
     render() {
-      // Clear field
+      // Очищаем контейнер поля
       while (this.fieldElement.firstChild) this.fieldElement.removeChild(this.fieldElement.firstChild);
 
-      // Draw ground/walls for each cell
+      // Рисуем фон/стены для каждой клетки
       for (let y = 0; y < this.mapHeight; y++) {
         for (let x = 0; x < this.mapWidth; x++) {
           const tile = document.createElement('div');
@@ -439,7 +437,7 @@
         }
       }
 
-      // Items: potions
+      // Предметы: зелья
       for (const key of this.potions) {
         const [x, y] = key.split(',').map(Number);
         const tile = document.createElement('div');
@@ -451,7 +449,7 @@
         this.fieldElement.appendChild(tile);
       }
 
-      // Items: swords
+      // Предметы: мечи
       for (const key of this.swords) {
         const [x, y] = key.split(',').map(Number);
         const tile = document.createElement('div');
@@ -463,7 +461,7 @@
         this.fieldElement.appendChild(tile);
       }
 
-      // Enemies with health bars
+      // Враги с полоской здоровья
       for (const enemy of this.enemies) {
         const tile = document.createElement('div');
         tile.className = 'tile tileE';
@@ -481,7 +479,7 @@
         this.fieldElement.appendChild(tile);
       }
 
-      // Player with health bar
+      // Герой с полоской здоровья
       const pTile = document.createElement('div');
       pTile.className = 'tile tileP';
       pTile.style.left = (this.player.x * this.tileSize) + 'px';
@@ -496,6 +494,6 @@
     }
   }
 
-  // Expose Game to global scope
+  // Экспорт класса Game в глобальную область видимости
   window.Game = Game;
 })(); 
